@@ -10,13 +10,11 @@ class MinutePickerScreen extends StatelessWidget {
     final digitStyle = DigitStyleRegistry.byType(DigitStyleType.plain);
 
     return Scaffold(
-      body: SafeArea(
-        child: MinuteWheel(
-          digitStyle: digitStyle,
-          onMinuteChanged: (minute) {
-            debugPrint('Selected minute: $minute');
-          },
-        ),
+      body: MinuteWheel(
+        digitStyle: digitStyle,
+        onMinuteChanged: (minute) {
+          debugPrint('Selected minute: $minute');
+        },
       ),
     );
   }

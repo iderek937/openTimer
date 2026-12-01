@@ -12,4 +12,9 @@ class TimerConstants {
   static const double fontWidth = 0.50; // of scroller's width
 
   static const double digitHeightFactor = 0.72; // roughly 72% of its font size
+  static const double neighborOpacity =
+      0.25; // SIZE is never changed only the opacity  to look fading
+
+  static const double digitalVerticalStretch =
+      2.0; // To make the numbers stretch in the scroller
 }
