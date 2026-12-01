@@ -1,0 +1,61 @@
+import 'package:flutter_test/flutter_test.dart';
+
+// Change "timer_app" to the name in your pubspec.yaml if different.
+import 'package:timer_app/core/timer_engine.dart';
+
+void main() {
+  late DateTime now;
+  late TimerEngine engine;
+
+  setUp(() {
+    now = DateTime(2026, 1, 1, 12);
+    engine = TimerEngine(now: () => now);
+  });
+
+  tearDown(() => engine.dispose());
+
+  test('start makes it running with the full duration left', () {
+    engine.start(const Duration(seconds: 60));
+    expect(engine.status, TimerStatus.running);
+    expect(engine.remaining, const Duration(seconds: 60));
+    expect(engine.secondsLeft, 60);
+  });
+
+  test('remaining follows the clock, not the number of ticks', () {
+    engine.start(const Duration(seconds: 60));
+    now = now.add(const Duration(seconds: 15));
+    engine.tick(); // a single tick after a long gap is still correct
+    expect(engine.remaining, const Duration(seconds: 45));
+  });
+
+  test('pause freezes the time and resume continues from it', () {
+    engine.start(const Duration(seconds: 60));
+    now = now.add(const Duration(seconds: 10));
+    engine.pause();
+    expect(engine.status, TimerStatus.paused);
+    expect(engine.remaining, const Duration(seconds: 50));
+
+    now = now.add(const Duration(seconds: 30)); // time passes while paused
+    engine.resume();
+    expect(engine.remaining, const Duration(seconds: 50));
+
+    now = now.add(const Duration(seconds: 20));
+    engine.tick();
+    expect(engine.remaining, const Duration(seconds: 30));
+  });
+
+  test('finishes at zero', () {
+    engine.start(const Duration(seconds: 5));
+    now = now.add(const Duration(seconds: 6));
+    engine.tick();
+    expect(engine.status, TimerStatus.finished);
+    expect(engine.remaining, Duration.zero);
+  });
+
+  test('cancel resets to idle', () {
+    engine.start(const Duration(seconds: 5));
+    engine.cancel();
+    expect(engine.status, TimerStatus.idle);
+    expect(engine.remaining, Duration.zero);
+  });
+}
