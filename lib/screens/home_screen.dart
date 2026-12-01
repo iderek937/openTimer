@@ -24,7 +24,7 @@ class _HomeScreenState extends State<HomeScreen>
   );
   final TimerEngine _engine = TimerEngine();
 
-  int _minutes = 5;
+  int _minutes = 10;
   bool _running = false;
   TimerStatus _lastStatus = TimerStatus.idle;
 
@@ -82,100 +82,96 @@ class _HomeScreenState extends State<HomeScreen>
     final theme = Theme.of(context);
 
     return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final height = constraints.maxHeight;
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final height = constraints.maxHeight;
 
-            return Stack(
-              children: [
-                // The scroller. Not touchable while a countdown is running.
-                Positioned.fill(
-                  child: IgnorePointer(
-                    ignoring: _running,
-                    child: NumberPicker(
-                      collapse: _anim,
-                      min: 1,
-                      max: 60,
-                      initial: _minutes,
-                      onSelected: _start,
-                    ),
+          return Stack(
+            children: [
+              // The scroller. Not touchable while a countdown is running.
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: _running,
+                  child: NumberPicker(
+                    collapse: _anim,
+                    min: 1,
+                    max: 60,
+                    initial: _minutes,
+                    onSelected: _start,
                   ),
                 ),
+              ),
 
-                // The countdown, below the selected number. It fades and
-                // slides in during the last part of the transition.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  top: height * 0.68,
-                  child: IgnorePointer(
-                    child: AnimatedBuilder(
-                      animation: _anim,
-                      builder: (context, child) {
-                        final t = const Interval(
-                          0.6,
-                          1.0,
-                          curve: Curves.easeOut,
-                        ).transform(_anim.value);
-                        return Opacity(
-                          opacity: t,
-                          child: Transform.translate(
-                            offset: Offset(0, (1 - t) * 24),
-                            child: child,
+              // The countdown, below the selected number. It fades and
+              // slides in during the last part of the transition.
+              Positioned(
+                left: 0,
+                right: 0,
+                top: height * 0.68,
+                child: IgnorePointer(
+                  child: AnimatedBuilder(
+                    animation: _anim,
+                    builder: (context, child) {
+                      final t = const Interval(
+                        0.6,
+                        1.0,
+                        curve: Curves.easeOut,
+                      ).transform(_anim.value);
+                      return Opacity(
+                        opacity: t,
+                        child: Transform.translate(
+                          offset: Offset(0, (1 - t) * 24),
+                          child: child,
+                        ),
+                      );
+                    },
+                    child: ListenableBuilder(
+                      listenable: _engine,
+                      builder: (context, _) {
+                        final seconds = _engine.status == TimerStatus.idle
+                            ? _minutes * 60
+                            : _engine.secondsLeft;
+                        return Text(
+                          _format(seconds),
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.displayMedium?.copyWith(
+                            fontWeight: FontWeight.w300,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                         );
                       },
-                      child: ListenableBuilder(
-                        listenable: _engine,
-                        builder: (context, _) {
-                          final seconds = _engine.status == TimerStatus.idle
-                              ? _minutes * 60
-                              : _engine.secondsLeft;
-                          return Text(
-                            _format(seconds),
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.displayMedium?.copyWith(
-                              fontWeight: FontWeight.w300,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
                     ),
                   ),
                 ),
+              ),
 
-                // Hint text.
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 16,
-                  child: IgnorePointer(
-                    child: Text(
-                      _running
-                          ? 'tap anywhere to stop'
-                          : 'minutes · tap the number to start',
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall,
-                    ),
+              // Hint text.
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 16,
+                child: IgnorePointer(
+                  child: Text(
+                    _running
+                        ? 'tap anywhere to stop'
+                        : 'minutes · tap the number to start',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
                   ),
                 ),
+              ),
 
-                // While running, a tap anywhere goes back to the scroller.
-                if (_running)
-                  Positioned.fill(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _stop,
-                    ),
+              // While running, a tap anywhere goes back to the scroller.
+              if (_running)
+                Positioned.fill(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _stop,
                   ),
-              ],
-            );
-          },
-        ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
