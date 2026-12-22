@@ -1,5 +1,6 @@
 import 'dart:math' as math;
-import 'dart:ui' show FontFeature, PointerDeviceKind;
+
+import 'raised_number.dart';
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -27,6 +28,8 @@ class NumberPicker extends StatefulWidget {
     super.key,
     required this.onSelected,
     this.onChanged,
+    this.countdownValue,
+    this.onDismiss,
     this.collapse,
     this.min = 1,
     this.max = 60,
@@ -44,6 +47,8 @@ class NumberPicker extends StatefulWidget {
   /// 0 = list visible, 1 = collapsed to the selected number.
   final Animation<double>? collapse;
 
+  final int? countdownValue;
+  final VoidCallback? onDismiss;
   final int min;
   final int max;
   final int initial;
@@ -70,6 +75,9 @@ class _NumberPickerState extends State<NumberPicker> {
   /// How much the selected number shrinks when collapsed.
   static const double _collapsedShrink = 0.2;
 
+  double _rise(double c) =>
+      Curves.easeOutCubic.transform(((c - .3) / .7).clamp(0.0, 1.0));
+
   int get _count => widget.max - widget.min + 1;
 
   @override
@@ -86,6 +94,14 @@ class _NumberPickerState extends State<NumberPicker> {
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  @override
+  void didUpdateWidget(NumberPicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.countdownValue == null && widget.countdownValue != null) {
+      _controller.jumpToPage(_currentIndex);
+    }
   }
 
   void _goTo(int index) {
@@ -124,8 +140,6 @@ class _NumberPickerState extends State<NumberPicker> {
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurface;
-
     return LayoutBuilder(
       builder: (context, constraints) {
         final height = constraints.maxHeight;
@@ -139,107 +153,121 @@ class _NumberPickerState extends State<NumberPicker> {
           slotHeight * 0.45,
         );
         // Box height so the visible glyph is about one slot tall.
-        final boxHeight = slotHeight / _glyphFill;
+        final boxHeight = slotHeight * 0.82 / _glyphFill;
 
-        return Listener(
-          onPointerSignal: _onPointerSignal,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: {
-                PointerDeviceKind.touch,
-                PointerDeviceKind.mouse,
-                PointerDeviceKind.trackpad,
-                PointerDeviceKind.stylus,
-              },
-            ),
-            child: PageView.builder(
-              scrollDirection: Axis.vertical,
-              controller: _controller,
-              itemCount: _count,
-              onPageChanged: _onPageChanged,
-              itemBuilder: (context, index) {
-                final value = widget.min + index;
-                final digits = '$value'.length;
+        final scroller = ExcludeSemantics(
+          excluding: widget.countdownValue != null,
+          child: IgnorePointer(
+            ignoring: widget.countdownValue != null,
+            child: Listener(
+              onPointerSignal: _onPointerSignal,
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  dragDevices: {
+                    PointerDeviceKind.touch,
+                    PointerDeviceKind.mouse,
+                    PointerDeviceKind.trackpad,
+                    PointerDeviceKind.stylus,
+                  },
+                ),
+                child: PageView.builder(
+                  scrollDirection: Axis.vertical,
+                  controller: _controller,
+                  itemCount: _count,
+                  onPageChanged: _onPageChanged,
+                  itemBuilder: (context, index) {
+                    final value = widget.min + index;
 
-                return AnimatedBuilder(
-                  animation: Listenable.merge([_controller, widget.collapse]),
-                  builder: (context, _) {
-                    final page = _page;
+                    return AnimatedBuilder(
+                      animation: Listenable.merge([
+                        _controller,
+                        widget.collapse,
+                      ]),
+                      builder: (context, _) {
+                        final page = _page;
 
-                    // Normal scrolling look: 0 = centered, 1 = a slot away.
-                    final distance = math.min((page - index).abs(), 1.0);
-                    final focus = 1.0 - distance;
-                    var scale = 0.7 + 0.3 * focus;
-                    var opacity = 0.2 + 0.8 * focus;
-                    var dy = 0.0;
+                        // Normal scrolling look: 0 = centered, 1 = a slot away.
+                        final distance = math.min((page - index).abs(), 1.0);
+                        final focus = 1.0 - distance;
+                        var scale = 0.76 + 0.24 * focus;
+                        var opacity = 0.28 + 0.72 * focus;
+                        var dy = 0.0;
 
-                    // Collapse transition (start of the countdown).
-                    final c = (widget.collapse?.value ?? 0.0).clamp(0.0, 1.0);
-                    if (c > 0) {
-                      if (index == _currentIndex) {
-                        // The selected number rises and shrinks a little,
-                        // starting after the others have begun to vanish.
-                        final rise = Curves.easeOutCubic.transform(
-                          ((c - 0.3) / 0.7).clamp(0.0, 1.0),
+                        // Collapse transition (start of the countdown).
+                        final c = (widget.collapse?.value ?? 0.0).clamp(
+                          0.0,
+                          1.0,
                         );
-                        dy = -rise * height * _riseFraction;
-                        scale *= 1 - _collapsedShrink * rise;
-                      } else {
-                        // Others shrink toward the selected number and fade,
-                        // as if sinking into the background.
-                        final away = Curves.easeIn.transform(
-                          (c / 0.6).clamp(0.0, 1.0),
-                        );
-                        opacity *= 1 - away;
-                        scale *= 1 - 0.6 * away;
-                        dy = -(index - page) * slotHeight * 0.7 * away;
-                      }
-                    }
-
-                    return Semantics(
-                      button: true,
-                      label: '$value minutes',
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () {
+                        if (c > 0) {
                           if (index == _currentIndex) {
-                            widget.onSelected(value);
+                            // The selected number rises and shrinks a little,
+                            // starting after the others have begun to vanish.
+                            final rise = _rise(c);
+                            dy = -rise * height * _riseFraction;
+                            scale *= 1 - _collapsedShrink * rise;
                           } else {
-                            _goTo(index);
+                            // Others shrink toward the selected number and fade,
+                            // as if sinking into the background.
+                            final away = Curves.easeIn.transform(
+                              (c / 0.6).clamp(0.0, 1.0),
+                            );
+                            opacity *= 1 - away;
+                            scale *= 1 - 0.6 * away;
+                            dy = -(index - page) * slotHeight * 0.7 * away;
                           }
-                        },
-                        // The digits are taller than their slot, so let them
-                        // overflow it instead of being clipped or squeezed.
-                        child: OverflowBox(
-                          minWidth: 0,
-                          minHeight: 0,
-                          maxWidth: double.infinity,
-                          maxHeight: double.infinity,
-                          child: Transform.translate(
-                            offset: Offset(0, dy),
-                            child: Opacity(
-                              opacity: opacity.clamp(0.0, 1.0),
-                              child: Transform.scale(
-                                scale: scale,
-                                child: SizedBox(
-                                  width: digitWidth * digits,
-                                  height: boxHeight,
-                                  // BoxFit.fill stretches the glyphs to make
-                                  // them tall and narrow.
-                                  child: FittedBox(
-                                    fit: BoxFit.fill,
-                                    child: Text(
-                                      '$value',
-                                      maxLines: 1,
-                                      softWrap: false,
-                                      style: TextStyle(
-                                        fontSize: 100,
-                                        height: 1.0,
-                                        fontWeight: FontWeight.w700,
-                                        color: color,
-                                        fontFeatures: const [
-                                          FontFeature.tabularFigures(),
-                                        ],
+                        }
+
+                        final number = index == _currentIndex
+                            ? widget.countdownValue ?? value
+                            : value;
+                        return Semantics(
+                          button: true,
+                          label: '$value minutes',
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () {
+                              if (index == _currentIndex) {
+                                widget.onSelected(value);
+                              } else {
+                                _goTo(index);
+                              }
+                            },
+                            // The digits are taller than their slot, so let them
+                            // overflow it instead of being clipped or squeezed.
+                            child: OverflowBox(
+                              minWidth: 0,
+                              minHeight: 0,
+                              maxWidth: double.infinity,
+                              maxHeight: double.infinity,
+                              child: Transform.translate(
+                                offset: Offset(0, dy),
+                                child: Opacity(
+                                  opacity: opacity.clamp(0.0, 1.0),
+                                  child: Transform.scale(
+                                    scale: scale,
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 300,
+                                      ),
+                                      transitionBuilder: (child, animation) =>
+                                          FadeTransition(
+                                            opacity: animation,
+                                            child: ScaleTransition(
+                                              scale: Tween(begin: .78, end: 1.0)
+                                                  .animate(
+                                                    CurvedAnimation(
+                                                      parent: animation,
+                                                      curve: Curves.easeOutBack,
+                                                    ),
+                                                  ),
+                                              child: child,
+                                            ),
+                                          ),
+                                      child: RaisedNumber(
+                                        key: ValueKey(number),
+                                        number: number,
+                                        digitWidth: digitWidth,
+                                        height: boxHeight,
                                       ),
                                     ),
                                   ),
@@ -247,14 +275,47 @@ class _NumberPickerState extends State<NumberPicker> {
                               ),
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     );
                   },
-                );
-              },
+                ),
+              ),
             ),
           ),
+        );
+        final number = widget.countdownValue;
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            scroller,
+            if (number != null)
+              AnimatedBuilder(
+                animation: widget.collapse ?? const AlwaysStoppedAnimation(1.0),
+                builder: (context, _) {
+                  final rise = _rise(widget.collapse?.value ?? 1);
+                  final scale = 1 - _collapsedShrink * rise;
+                  return Center(
+                    child: Transform.translate(
+                      offset: Offset(0, -rise * height * _riseFraction),
+                      child: Semantics(
+                        button: true,
+                        label: 'Return to minute picker',
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: widget.onDismiss,
+                          child: SizedBox(
+                            width: digitWidth * '$number'.length * scale,
+                            height: boxHeight * _glyphFill * scale,
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+          ],
         );
       },
     );
